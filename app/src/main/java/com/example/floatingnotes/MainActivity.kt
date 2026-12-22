@@ -11,7 +11,12 @@ import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -30,10 +35,34 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
+        val mainRoot = findViewById<View>(R.id.mainRoot)
+        val headerWrapper = findViewById<LinearLayout>(R.id.headerWrapper)
+        val fabAdd = findViewById<FloatingActionButton>(R.id.fabAdd)
         recyclerNotes = findViewById(R.id.recyclerNotes)
         recyclerNotes.layoutManager = GridLayoutManager(this, 2)
+
+        val density = resources.displayMetrics.density
+        val baseFabMargin = (20 * density).toInt()
+
+        ViewCompat.setOnApplyWindowInsetsListener(mainRoot) { _, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            headerWrapper.setPadding(0, insets.top, 0, 0)
+            recyclerNotes.setPadding(
+                (8 * density).toInt(),
+                (8 * density).toInt(),
+                (8 * density).toInt(),
+                insets.bottom + (88 * density).toInt()
+            )
+            val lp = fabAdd.layoutParams as CoordinatorLayout.LayoutParams
+            lp.bottomMargin = baseFabMargin + insets.bottom
+            fabAdd.layoutParams = lp
+            windowInsets
+        }
 
         adapter = NotesAdapter(
             notes = notes,
@@ -48,8 +77,7 @@ class MainActivity : AppCompatActivity() {
         )
         recyclerNotes.adapter = adapter
 
-        // زر + أسفل الشاشة: ينشئ نوت بلون مختلف ويفتحها بملء الشاشة
-        findViewById<FloatingActionButton>(R.id.fabAdd).setOnClickListener {
+        fabAdd.setOnClickListener {
             val nextColor = notes.firstOrNull()?.color?.nextColor() ?: NoteColor.YELLOW
             val newNote = Note(color = nextColor)
             NoteRepository.saveOrUpdate(this, newNote)
@@ -81,6 +109,7 @@ class MainActivity : AppCompatActivity() {
 
     fun launchFloatingNote(note: Note) {
         if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "يرجى تفعيل صلاحية الظهور فوق التطبيقات الأخرى", Toast.LENGTH_LONG).show()
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
@@ -88,14 +117,18 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
             return
         }
-        val serviceIntent = Intent(this, FloatingNoteService::class.java).apply {
-            putExtra("note_id", note.id)
-            putExtra("color", note.color.name)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
+        try {
+            val serviceIntent = Intent(this, FloatingNoteService::class.java).apply {
+                putExtra("note_id", note.id)
+                putExtra("color", note.color.name)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "تعذر فتح النوت العائمة: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 }
@@ -131,19 +164,18 @@ class NotesAdapter(
         holder.header.setBackgroundColor(note.color.headerColor())
         holder.title.setTextColor(textColor)
         holder.content.setTextColor(textColor)
-        holder.btnFloat.setColorFilter(textColor)
-        holder.btnDelete.setColorFilter(textColor)
+        holder.btnFloat.setColorFilter(0xFFFFFFFF.toInt())
+        holder.btnDelete.setColorFilter(0xFFFFFFFF.toInt())
 
         holder.title.text = note.title.ifBlank { "ملاحظة" }
         holder.content.text = note.content
 
-        // الضغط على الشريط العلوي أو البطاقة يفتحها بملء الشاشة
-        holder.header.setOnClickListener { onOpenFullScreen(note) }
-        holder.bodyContainer.setOnClickListener { onOpenFullScreen(note) }
-
-        // الضغط المطوّل على الشريط العلوي أو زر التعويم يظهرها فوق الشاشة الرئيسية
-        holder.header.setOnLongClickListener { onFloatNote(note); true }
+        // الضغط على الشريط العلوي أو أيقونة التعويم يظهرها عائمة فوق الشاشة الرئيسية
+        holder.header.setOnClickListener { onFloatNote(note) }
         holder.btnFloat.setOnClickListener { onFloatNote(note) }
+
+        // الضغط على جسم النوت يفتحها بملء الشاشة
+        holder.content.setOnClickListener { onOpenFullScreen(note) }
 
         holder.btnDelete.setOnClickListener { onDeleteNote(note) }
     }
