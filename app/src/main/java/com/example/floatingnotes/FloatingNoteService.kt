@@ -3,6 +3,7 @@ package com.example.floatingnotes
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.*
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -10,7 +11,6 @@ import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.core.app.NotificationCompat
-import kotlin.math.abs
 
 class FloatingNoteService : Service() {
 
@@ -30,6 +30,7 @@ class FloatingNoteService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundNotification()
         val noteId = intent?.getStringExtra("note_id")
         val colorName = intent?.getStringExtra("color")
         val note = if (noteId != null) {
@@ -38,37 +39,54 @@ class FloatingNoteService : Service() {
             val c = runCatching { NoteColor.valueOf(colorName ?: "") }.getOrDefault(NoteColor.YELLOW)
             Note(color = c)
         }
-        addFloatingWindow(note)
+        try {
+            addFloatingWindow(note)
+        } catch (e: Exception) {
+            Toast.makeText(this, "يرجى التأكد من تفعيل صلاحية الظهور فوق التطبيقات", Toast.LENGTH_LONG).show()
+            if (activeWindows.isEmpty()) stopSelf()
+        }
         return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startForegroundNotification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID, "Floating Notes", NotificationManager.IMPORTANCE_LOW
-            )
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID, "Floating Stickies", NotificationManager.IMPORTANCE_LOW
+                )
+                getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            }
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle("Floating Stickies")
+                .setContentText("النوتس العائمة نشطة")
+                .setSmallIcon(android.R.drawable.ic_menu_edit)
+                .build()
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
+        } catch (_: Exception) {
         }
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Floating Notes")
-            .setContentText("النوتس العائمة نشطة")
-            .setSmallIcon(android.R.drawable.ic_menu_edit)
-            .build()
-        startForeground(NOTIF_ID, notification)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addFloatingWindow(note: Note) {
+        val themedContext = ContextThemeWrapper(
+            this,
+            com.google.android.material.R.style.Theme_Material3_Light_NoActionBar
+        )
         val density = resources.displayMetrics.density
         val screenWidth = resources.displayMetrics.widthPixels
-        val minW = (160 * density).toInt()
+        val minW = (150 * density).toInt()
         val minH = (140 * density).toInt()
         val maxW = (screenWidth * 0.92f).toInt()
         val maxH = (resources.displayMetrics.heightPixels * 0.75f).toInt()
 
-        val root = LayoutInflater.from(this).inflate(R.layout.layout_floating_note, null)
+        val root = LayoutInflater.from(themedContext).inflate(R.layout.layout_floating_note, null)
         val container = root.findViewById<RelativeLayout>(R.id.floatingContainer)
         val header = root.findViewById<LinearLayout>(R.id.floatingHeader)
         val edgeTab = root.findViewById<LinearLayout>(R.id.edgeDockTab)
@@ -77,33 +95,27 @@ class FloatingNoteService : Service() {
         val btnAdd = root.findViewById<ImageButton>(R.id.btnFloatingAdd)
         val btnCopyPaste = root.findViewById<ImageButton>(R.id.btnFloatingCopyPaste)
         val btnClose = root.findViewById<ImageButton>(R.id.btnFloatingClose)
-        val resizeBL = root.findViewById<View>(R.id.resizeBottomLeft)
         val resizeBR = root.findViewById<View>(R.id.resizeBottomRight)
 
-        // تطبيق الألوان
         val textColor = if (note.color.isLightText) 0xFFFFFFFF.toInt() else 0xFF212121.toInt()
         container.setBackgroundColor(note.color.bodyColor())
         header.setBackgroundColor(note.color.headerColor())
         edgeTab.setBackgroundColor(note.color.headerColor())
-        tvTitle.setTextColor(textColor)
+        tvTitle.setTextColor(0xFFFFFFFF.toInt())
         etBody.setTextColor(textColor)
         etBody.setHintTextColor(textColor and 0x80FFFFFF.toInt())
-        btnAdd.setColorFilter(textColor)
-        btnCopyPaste.setColorFilter(textColor)
-        btnClose.setColorFilter(textColor)
 
-        tvTitle.text = note.title.ifBlank { "ملاحظة" }
+        tvTitle.text = note.title
         etBody.setText(note.content)
 
         val offset = (activeWindows.size * 24 * density).toInt()
-        var savedWidth = (240 * density).toInt()
-        var savedHeight = (220 * density).toInt()
+        var savedWidth = (220 * density).toInt()
+        var savedHeight = (200 * density).toInt()
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
-        // استخدام TOP | LEFT دائماً لضمان ثبات الإحداثيات في الأجهزة العربية
         val params = WindowManager.LayoutParams(
             savedWidth,
             savedHeight,
@@ -112,11 +124,11 @@ class FloatingNoteService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = (40 * density).toInt() + offset
-            y = (120 * density).toInt() + offset
+            x = (45 * density).toInt() + offset
+            y = (130 * density).toInt() + offset
         }
 
-        // تفعيل الكيبورد عند لمس حقل الكتابة وإلغاء التركيز عند اللمس خارجه
+        // تفعيل الكيبورد عند لمس حقل الكتابة
         etBody.setOnTouchListener { v, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
@@ -136,7 +148,7 @@ class FloatingNoteService : Service() {
             false
         }
 
-        // 1) سحب الشريط العلوي + الالتصاق بحافة الشاشة كقطعة صغيرة
+        // سحب الشريط العلوي + الالتصاق بحافة الشاشة
         var isDockedRight = false
         var initX = 0; var initY = 0
         var touchX = 0f; var touchY = 0f
@@ -184,7 +196,6 @@ class FloatingNoteService : Service() {
             }
         }
 
-        // الضغط على القطعة الصغيرة يعيد فتح النوت
         edgeTab.setOnClickListener {
             edgeTab.visibility = View.GONE
             container.visibility = View.VISIBLE
@@ -195,7 +206,7 @@ class FloatingNoteService : Service() {
             windowManager.updateViewLayout(root, params)
         }
 
-        // 2) التكبير والتصغير من الركن السفلي الأيمن
+        // التكبير والتصغير من الزاوية اليمنى السفلية (المثلث الأبيض)
         var rInitW = 0; var rInitH = 0; var rTouchX = 0f; var rTouchY = 0f
         resizeBR.setOnTouchListener { _, event ->
             when (event.action) {
@@ -214,39 +225,16 @@ class FloatingNoteService : Service() {
             }
         }
 
-        // 3) التكبير والتصغير من الركن السفلي الأيسر (مع تثبيت الحافة اليمنى)
-        var lInitX = 0; var lInitW = 0; var lInitH = 0; var lTouchX = 0f; var lTouchY = 0f
-        resizeBL.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    lInitX = params.x; lInitW = params.width; lInitH = params.height
-                    lTouchX = event.rawX; lTouchY = event.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - lTouchX).toInt()
-                    val newW = (lInitW - dx).coerceIn(minW, maxW)
-                    val deltaW = newW - lInitW
-                    params.width = newW
-                    params.x = lInitX - deltaW
-                    params.height = (lInitH + (event.rawY - lTouchY).toInt()).coerceIn(minH, maxH)
-                    windowManager.updateViewLayout(root, params)
-                    true
-                }
-                else -> false
-            }
-        }
-
-        // 4) زر + في الشريط العلوي: يفتح نوت أخرى بلون مختلف
+        // زر (+) يفتح نوت أخرى بلون مختلف
         btnAdd.setOnClickListener {
             addFloatingWindow(Note(color = note.color.nextColor()))
         }
 
-        // 5) زر Copy / Paste بجانب +
+        // زر (⌄) ينسدل منه Copy & Paste
         btnCopyPaste.setOnClickListener { anchor ->
-            val popup = PopupMenu(ContextThemeWrapper(this, android.R.style.Theme_Material_Light), anchor)
-            popup.menu.add(0, 1, 0, "Copy (نسخ)")
-            popup.menu.add(0, 2, 1, "Paste (لصق)")
+            val popup = PopupMenu(themedContext, anchor)
+            popup.menu.add(0, 1, 0, "Copy")
+            popup.menu.add(0, 2, 1, "Paste")
             popup.setOnMenuItemClickListener { item ->
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 when (item.itemId) {
@@ -271,7 +259,7 @@ class FloatingNoteService : Service() {
             popup.show()
         }
 
-        // 6) زر x: يحفظ البيانات تلقائياً إن وجدت ثم يغلق النوت
+        // زر (×) يحفظ البيانات ثم يغلق
         btnClose.setOnClickListener {
             note.content = etBody.text.toString()
             if (note.content.isNotBlank() || note.title.isNotBlank()) {
