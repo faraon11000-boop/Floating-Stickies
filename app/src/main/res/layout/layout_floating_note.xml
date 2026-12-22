@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:layoutDirection="ltr">
 
     <!-- القطعة الصغيرة عند الالتصاق بحافة الشاشة -->
     <LinearLayout
@@ -21,22 +22,40 @@
             android:textSize="16sp" />
     </LinearLayout>
 
-    <!-- جسم النوت العائمة الكامل -->
+    <!-- جسم النوت العائمة -->
     <RelativeLayout
         android:id="@+id/floatingContainer"
-        android:layout_width="240dp"
-        android:layout_height="220dp"
+        android:layout_width="220dp"
+        android:layout_height="200dp"
+        android:layoutDirection="ltr"
         android:elevation="8dp">
 
-        <!-- الشريط العلوي للسحب والأزرار -->
+        <!-- الشريط العلوي: (+) ثم (⌄) يساراً، و(×) يميناً -->
         <LinearLayout
             android:id="@+id/floatingHeader"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="40dp"
             android:layout_alignParentTop="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="6dp">
+
+            <ImageButton
+                android:id="@+id/btnFloatingAdd"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="نوت جديدة"
+                android:src="@drawable/ic_note_add" />
+
+            <ImageButton
+                android:id="@+id/btnFloatingCopyPaste"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="نسخ أو لصق"
+                android:src="@drawable/ic_note_arrow_down" />
 
             <TextView
                 android:id="@+id/tvFloatingTitle"
@@ -44,37 +63,19 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
-                android:text="ملاحظة"
+                android:paddingHorizontal="4dp"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
-            <!-- زر + لإنشاء نوت أخرى بلون مختلف -->
-            <ImageButton
-                android:id="@+id/btnFloatingAdd"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="نوت جديدة"
-                android:src="@android:drawable/ic_input_add" />
-
-            <!-- زر النسخ / اللصق -->
-            <ImageButton
-                android:id="@+id/btnFloatingCopyPaste"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="نسخ أو لصق"
-                android:src="@android:drawable/ic_menu_edit" />
-
-            <!-- زر الإغلاق والحفظ x -->
             <ImageButton
                 android:id="@+id/btnFloatingClose"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="إغلاق وحفظ"
-                android:src="@android:drawable/ic_menu_close_clear_cancel" />
+                android:src="@drawable/ic_note_close" />
         </LinearLayout>
 
         <!-- حقل الكتابة -->
@@ -85,27 +86,26 @@
             android:layout_below="@id/floatingHeader"
             android:background="@android:color/transparent"
             android:gravity="top|start"
+            android:textAlignment="viewStart"
             android:hint="اكتب هنا..."
             android:padding="10dp"
             android:paddingBottom="24dp"
             android:textSize="14sp" />
 
-        <!-- مقبض التكبير/التصغير السفلي الأيسر -->
-        <View
-            android:id="@+id/resizeBottomLeft"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_alignParentBottom="true"
-            android:layout_alignParentStart="true"
-            android:background="#33000000" />
-
-        <!-- مقبض التكبير/التصغير السفلي الأيمن -->
-        <View
+        <!-- المثلث الأبيض في الزاوية اليمنى السفلية للتكبير والتصغير -->
+        <FrameLayout
             android:id="@+id/resizeBottomRight"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:layout_alignParentBottom="true"
             android:layout_alignParentEnd="true"
-            android:background="#33000000" />
+            android:padding="6dp">
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_gravity="bottom|end"
+                android:src="@drawable/ic_resize_triangle" />
+        </FrameLayout>
     </RelativeLayout>
 </FrameLayout>
