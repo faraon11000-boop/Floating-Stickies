@@ -8,7 +8,11 @@ import android.provider.Settings
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class NoteEditorActivity : AppCompatActivity() {
 
@@ -18,19 +22,31 @@ class NoteEditorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_note_editor)
 
         val noteId = intent.getStringExtra("note_id") ?: ""
         note = NoteRepository.getById(this, noteId) ?: Note()
 
         val root = findViewById<LinearLayout>(R.id.editorRoot)
-        val header = findViewById<LinearLayout>(R.id.editorHeader)
+        val headerWrapper = findViewById<LinearLayout>(R.id.editorHeaderWrapper)
         etTitle = findViewById(R.id.etEditorTitle)
         etBody = findViewById(R.id.etEditorBody)
 
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+                    or WindowInsetsCompat.Type.displayCutout()
+                    or WindowInsetsCompat.Type.ime()
+            )
+            headerWrapper.setPadding(0, insets.top, 0, 0)
+            root.setPadding(0, 0, 0, insets.bottom)
+            windowInsets
+        }
+
         val textColor = if (note.color.isLightText) 0xFFFFFFFF.toInt() else 0xFF212121.toInt()
         root.setBackgroundColor(note.color.bodyColor())
-        header.setBackgroundColor(note.color.headerColor())
+        headerWrapper.setBackgroundColor(note.color.headerColor())
         etTitle.setTextColor(textColor)
         etTitle.setHintTextColor(textColor and 0x80FFFFFF.toInt())
         etBody.setTextColor(textColor)
@@ -49,6 +65,7 @@ class NoteEditorActivity : AppCompatActivity() {
             setOnClickListener {
                 saveNote()
                 if (!Settings.canDrawOverlays(this@NoteEditorActivity)) {
+                    Toast.makeText(this@NoteEditorActivity, "يرجى تفعيل صلاحية الظهور فوق التطبيقات", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 } else {
                     val sIntent = Intent(this@NoteEditorActivity, FloatingNoteService::class.java).apply {
