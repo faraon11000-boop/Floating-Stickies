@@ -15,12 +15,13 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- الشريط العلوي -->
+        <!-- الشريط العلوي: العنوان + زر x فقط -->
         <LinearLayout
             android:id="@+id/noteHeader"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="36dp"
             android:gravity="center_vertical"
+            android:layoutDirection="ltr"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp">
 
@@ -31,26 +32,17 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:textDirection="anyRtl"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
-            <!-- زر التعويم فوق الشاشة الرئيسية -->
-            <ImageButton
-                android:id="@+id/btnFloatCard"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="تعويم"
-                android:src="@android:drawable/ic_menu_share" />
-
-            <!-- زر الحذف x -->
             <ImageButton
                 android:id="@+id/btnDeleteCard"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="حذف"
-                android:src="@android:drawable/ic_menu_close_clear_cancel" />
+                android:src="@drawable/ic_note_close" />
         </LinearLayout>
 
         <TextView
@@ -61,6 +53,7 @@
             android:padding="10dp"
             android:ellipsize="end"
             android:maxLines="6"
+            android:textDirection="anyRtl"
             android:textSize="14sp" />
     </LinearLayout>
 </androidx.cardview.widget.CardView>
