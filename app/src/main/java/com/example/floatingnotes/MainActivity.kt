@@ -127,6 +127,12 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startService(serviceIntent)
             }
+            // الانتقال تلقائياً إلى الشاشة الرئيسية للموبايل لتظهر النوت فوقها مباشرة
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(homeIntent)
         } catch (e: Exception) {
             Toast.makeText(this, "تعذر فتح النوت العائمة: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -145,7 +151,6 @@ class NotesAdapter(
         val header: LinearLayout = view.findViewById(R.id.noteHeader)
         val title: TextView = view.findViewById(R.id.tvCardTitle)
         val content: TextView = view.findViewById(R.id.tvCardContent)
-        val btnFloat: ImageButton = view.findViewById(R.id.btnFloatCard)
         val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteCard)
     }
 
@@ -164,17 +169,14 @@ class NotesAdapter(
         holder.header.setBackgroundColor(note.color.headerColor())
         holder.title.setTextColor(textColor)
         holder.content.setTextColor(textColor)
-        holder.btnFloat.setColorFilter(0xFFFFFFFF.toInt())
-        holder.btnDelete.setColorFilter(0xFFFFFFFF.toInt())
 
-        holder.title.text = note.title.ifBlank { "ملاحظة" }
+        holder.title.text = note.title
         holder.content.text = note.content
 
-        // الضغط على الشريط العلوي أو أيقونة التعويم يظهرها عائمة فوق الشاشة الرئيسية
+        // الضغط على الشريط العلوي يظهر النوت عائمة على الشاشة الرئيسية
         holder.header.setOnClickListener { onFloatNote(note) }
-        holder.btnFloat.setOnClickListener { onFloatNote(note) }
 
-        // الضغط على جسم النوت يفتحها بملء الشاشة
+        // الضغط على جسم النوت يفتحها بملء الشاشة للتعديل وكتابة العنوان
         holder.content.setOnClickListener { onOpenFullScreen(note) }
 
         holder.btnDelete.setOnClickListener { onDeleteNote(note) }
