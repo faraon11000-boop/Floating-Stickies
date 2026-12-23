@@ -83,7 +83,6 @@ class FloatingNoteService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addFloatingWindow(note: Note) {
-        // إذا كانت نفس النوت مفتوحة مسبقاً: لا تكررها، بل افتحها إذا كانت ملتصقة بالحافة واجلبها للأمام
         val existing = activeWindows[note.id]
         if (existing != null) {
             if (existing.edgeTab.visibility == View.VISIBLE) {
@@ -104,10 +103,10 @@ class FloatingNoteService : Service() {
         )
         val density = resources.displayMetrics.density
         val screenWidth = resources.displayMetrics.widthPixels
-        val minW = (150 * density).toInt()
-        val minH = (140 * density).toInt()
-        val maxW = (screenWidth * 0.92f).toInt()
-        val maxH = (resources.displayMetrics.heightPixels * 0.75f).toInt()
+        val minW = (140 * density).toInt()
+        val minH = (130 * density).toInt()
+        val maxW = (screenWidth * 0.95f).toInt()
+        val maxH = (resources.displayMetrics.heightPixels * 0.80f).toInt()
 
         val root = LayoutInflater.from(themedContext).inflate(R.layout.layout_floating_note, null)
         val container = root.findViewById<RelativeLayout>(R.id.floatingContainer)
@@ -220,6 +219,10 @@ class FloatingNoteService : Service() {
         edgeTab.setOnClickListener {
             edgeTab.visibility = View.GONE
             container.visibility = View.VISIBLE
+            val clp = container.layoutParams
+            clp.width = savedWidth
+            clp.height = savedHeight
+            container.layoutParams = clp
             params.width = savedWidth
             params.height = savedHeight
             params.x = if (isDockedRight) screenWidth - savedWidth - (8 * density).toInt()
@@ -227,17 +230,27 @@ class FloatingNoteService : Service() {
             windowManager.updateViewLayout(root, params)
         }
 
+        // التكبير والتصغير من المثلث بالزاوية اليمنى السفلية
         var rInitW = 0; var rInitH = 0; var rTouchX = 0f; var rTouchY = 0f
-        resizeBR.setOnTouchListener { _, event ->
+        resizeBR.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     rInitW = params.width; rInitH = params.height
                     rTouchX = event.rawX; rTouchY = event.rawY
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.width = (rInitW + (event.rawX - rTouchX).toInt()).coerceIn(minW, maxW)
-                    params.height = (rInitH + (event.rawY - rTouchY).toInt()).coerceIn(minH, maxH)
+                    val newW = (rInitW + (event.rawX - rTouchX).toInt()).coerceIn(minW, maxW)
+                    val newH = (rInitH + (event.rawY - rTouchY).toInt()).coerceIn(minH, maxH)
+                    params.width = newW
+                    params.height = newH
+                    val clp = container.layoutParams
+                    clp.width = newW
+                    clp.height = newH
+                    container.layoutParams = clp
+                    savedWidth = newW
+                    savedHeight = newH
                     windowManager.updateViewLayout(root, params)
                     true
                 }
@@ -245,7 +258,6 @@ class FloatingNoteService : Service() {
             }
         }
 
-        // زر (+) يفتح نوت جديدة بلون مختلف في كل ضغطة
         btnAdd.setOnClickListener {
             val nextColor = lastColor.nextColor()
             addFloatingWindow(Note(color = nextColor))
