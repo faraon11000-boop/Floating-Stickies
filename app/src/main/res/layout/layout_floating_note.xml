@@ -89,21 +89,23 @@
             android:textAlignment="viewStart"
             android:hint="اكتب هنا..."
             android:padding="10dp"
-            android:paddingBottom="24dp"
+            android:paddingBottom="28dp"
             android:textSize="14sp" />
 
-        <!-- المثلث الأبيض في الزاوية اليمنى السفلية للتكبير والتصغير -->
+        <!-- مقبض المثلث الأبيض في الزاوية اليمنى السفلية بمساحة لمس مريحة -->
         <FrameLayout
             android:id="@+id/resizeBottomRight"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_alignParentBottom="true"
             android:layout_alignParentEnd="true"
+            android:clickable="true"
+            android:focusable="true"
             android:padding="6dp">
 
             <ImageView
-                android:layout_width="14dp"
-                android:layout_height="14dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:layout_gravity="bottom|end"
                 android:src="@drawable/ic_resize_triangle" />
         </FrameLayout>
