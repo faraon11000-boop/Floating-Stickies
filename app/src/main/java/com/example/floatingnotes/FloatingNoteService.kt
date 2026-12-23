@@ -20,8 +20,16 @@ class FloatingNoteService : Service() {
         private const val NOTIF_ID = 1001
     }
 
+    private data class WindowEntry(
+        val root: View,
+        val edgeTab: View,
+        val container: View,
+        val params: WindowManager.LayoutParams
+    )
+
     private lateinit var windowManager: WindowManager
-    private val activeWindows = mutableListOf<View>()
+    private val activeWindows = linkedMapOf<String, WindowEntry>()
+    private var lastColor: NoteColor = NoteColor.YELLOW
 
     override fun onCreate() {
         super.onCreate()
@@ -75,6 +83,21 @@ class FloatingNoteService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addFloatingWindow(note: Note) {
+        // إذا كانت نفس النوت مفتوحة مسبقاً: لا تكررها، بل افتحها إذا كانت ملتصقة بالحافة واجلبها للأمام
+        val existing = activeWindows[note.id]
+        if (existing != null) {
+            if (existing.edgeTab.visibility == View.VISIBLE) {
+                existing.edgeTab.performClick()
+            }
+            runCatching {
+                windowManager.removeView(existing.root)
+                windowManager.addView(existing.root, existing.params)
+            }
+            return
+        }
+
+        lastColor = note.color
+
         val themedContext = ContextThemeWrapper(
             this,
             com.google.android.material.R.style.Theme_Material3_Light_NoActionBar
@@ -108,7 +131,7 @@ class FloatingNoteService : Service() {
         tvTitle.text = note.title
         etBody.setText(note.content)
 
-        val offset = (activeWindows.size * 24 * density).toInt()
+        val offset = ((activeWindows.size % 6) * 24 * density).toInt()
         var savedWidth = (220 * density).toInt()
         var savedHeight = (200 * density).toInt()
 
@@ -128,7 +151,6 @@ class FloatingNoteService : Service() {
             y = (130 * density).toInt() + offset
         }
 
-        // تفعيل الكيبورد عند لمس حقل الكتابة
         etBody.setOnTouchListener { v, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
@@ -148,7 +170,6 @@ class FloatingNoteService : Service() {
             false
         }
 
-        // سحب الشريط العلوي + الالتصاق بحافة الشاشة
         var isDockedRight = false
         var initX = 0; var initY = 0
         var touchX = 0f; var touchY = 0f
@@ -206,7 +227,6 @@ class FloatingNoteService : Service() {
             windowManager.updateViewLayout(root, params)
         }
 
-        // التكبير والتصغير من الزاوية اليمنى السفلية (المثلث الأبيض)
         var rInitW = 0; var rInitH = 0; var rTouchX = 0f; var rTouchY = 0f
         resizeBR.setOnTouchListener { _, event ->
             when (event.action) {
@@ -225,12 +245,12 @@ class FloatingNoteService : Service() {
             }
         }
 
-        // زر (+) يفتح نوت أخرى بلون مختلف
+        // زر (+) يفتح نوت جديدة بلون مختلف في كل ضغطة
         btnAdd.setOnClickListener {
-            addFloatingWindow(Note(color = note.color.nextColor()))
+            val nextColor = lastColor.nextColor()
+            addFloatingWindow(Note(color = nextColor))
         }
 
-        // زر (⌄) ينسدل منه Copy & Paste
         btnCopyPaste.setOnClickListener { anchor ->
             val popup = PopupMenu(themedContext, anchor)
             popup.menu.add(0, 1, 0, "Copy")
@@ -259,24 +279,25 @@ class FloatingNoteService : Service() {
             popup.show()
         }
 
-        // زر (×) يحفظ البيانات ثم يغلق
         btnClose.setOnClickListener {
             note.content = etBody.text.toString()
             if (note.content.isNotBlank() || note.title.isNotBlank()) {
                 NoteRepository.saveOrUpdate(this, note)
-                sendBroadcast(Intent(ACTION_NOTES_UPDATED).setPackage(packageName))
+            } else {
+                NoteRepository.delete(this, note.id)
             }
-            windowManager.removeView(root)
-            activeWindows.remove(root)
+            sendBroadcast(Intent(ACTION_NOTES_UPDATED).setPackage(packageName))
+            runCatching { windowManager.removeView(root) }
+            activeWindows.remove(note.id)
             if (activeWindows.isEmpty()) stopSelf()
         }
 
         windowManager.addView(root, params)
-        activeWindows.add(root)
+        activeWindows[note.id] = WindowEntry(root, edgeTab, container, params)
     }
 
     override fun onDestroy() {
-        activeWindows.forEach { runCatching { windowManager.removeView(it) } }
+        activeWindows.values.forEach { runCatching { windowManager.removeView(it.root) } }
         activeWindows.clear()
         super.onDestroy()
     }
