@@ -77,11 +77,11 @@ class MainActivity : AppCompatActivity() {
         )
         recyclerNotes.adapter = adapter
 
+        // زر + أسفل الشاشة: ينشئ نوت بلون مختلف ويخرج بها عائمة فوق الشاشة الرئيسية
         fabAdd.setOnClickListener {
             val nextColor = notes.firstOrNull()?.color?.nextColor() ?: NoteColor.YELLOW
             val newNote = Note(color = nextColor)
-            NoteRepository.saveOrUpdate(this, newNote)
-            startActivity(Intent(this, NoteEditorActivity::class.java).putExtra("note_id", newNote.id))
+            launchFloatingNote(newNote)
         }
     }
 
@@ -121,13 +121,14 @@ class MainActivity : AppCompatActivity() {
             val serviceIntent = Intent(this, FloatingNoteService::class.java).apply {
                 putExtra("note_id", note.id)
                 putExtra("color", note.color.name)
+                putExtra("title", note.title)
+                putExtra("content", note.content)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent)
             } else {
                 startService(serviceIntent)
             }
-            // الانتقال تلقائياً إلى الشاشة الرئيسية للموبايل لتظهر النوت فوقها مباشرة
             val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -173,12 +174,8 @@ class NotesAdapter(
         holder.title.text = note.title
         holder.content.text = note.content
 
-        // الضغط على الشريط العلوي يظهر النوت عائمة على الشاشة الرئيسية
         holder.header.setOnClickListener { onFloatNote(note) }
-
-        // الضغط على جسم النوت يفتحها بملء الشاشة للتعديل وكتابة العنوان
         holder.content.setOnClickListener { onOpenFullScreen(note) }
-
         holder.btnDelete.setOnClickListener { onDeleteNote(note) }
     }
 }
