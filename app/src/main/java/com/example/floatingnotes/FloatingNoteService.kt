@@ -41,12 +41,21 @@ class FloatingNoteService : Service() {
         startForegroundNotification()
         val noteId = intent?.getStringExtra("note_id")
         val colorName = intent?.getStringExtra("color")
+        val titleExtra = intent?.getStringExtra("title") ?: ""
+        val contentExtra = intent?.getStringExtra("content") ?: ""
+        val fallbackColor = runCatching { NoteColor.valueOf(colorName ?: "") }.getOrDefault(NoteColor.YELLOW)
+
         val note = if (noteId != null) {
-            NoteRepository.getById(this, noteId) ?: Note(id = noteId)
+            NoteRepository.getById(this, noteId) ?: Note(
+                id = noteId,
+                title = titleExtra,
+                content = contentExtra,
+                color = fallbackColor
+            )
         } else {
-            val c = runCatching { NoteColor.valueOf(colorName ?: "") }.getOrDefault(NoteColor.YELLOW)
-            Note(color = c)
+            Note(title = titleExtra, content = contentExtra, color = fallbackColor)
         }
+
         try {
             addFloatingWindow(note)
         } catch (e: Exception) {
@@ -138,11 +147,14 @@ class FloatingNoteService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
+        // إضافة FLAG_NOT_TOUCH_MODAL مهمة جداً لتمرير اللمس لكل النوتس الأخرى بحرية
         val params = WindowManager.LayoutParams(
             savedWidth,
             savedHeight,
             layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
@@ -152,7 +164,17 @@ class FloatingNoteService : Service() {
 
         etBody.setOnTouchListener { v, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                // إزالة التركيز من النوافذ الأخرى أولاً حتى لا تحجب اللمس
+                activeWindows.values.forEach { entry ->
+                    if (entry.root !== root &&
+                        (entry.params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0
+                    ) {
+                        entry.params.flags = entry.params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        runCatching { windowManager.updateViewLayout(entry.root, entry.params) }
+                    }
+                }
+                params.flags = (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 windowManager.updateViewLayout(root, params)
                 v.requestFocus()
                 val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -164,7 +186,7 @@ class FloatingNoteService : Service() {
         root.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE) {
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                windowManager.updateViewLayout(root, params)
+                runCatching { windowManager.updateViewLayout(root, params) }
             }
             false
         }
@@ -230,7 +252,6 @@ class FloatingNoteService : Service() {
             windowManager.updateViewLayout(root, params)
         }
 
-        // التكبير والتصغير من المثلث بالزاوية اليمنى السفلية
         var rInitW = 0; var rInitH = 0; var rTouchX = 0f; var rTouchY = 0f
         resizeBR.setOnTouchListener { v, event ->
             when (event.action) {
@@ -292,6 +313,10 @@ class FloatingNoteService : Service() {
         }
 
         btnClose.setOnClickListener {
+            runCatching {
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(etBody.windowToken, 0)
+            }
             note.content = etBody.text.toString()
             if (note.content.isNotBlank() || note.title.isNotBlank()) {
                 NoteRepository.saveOrUpdate(this, note)
