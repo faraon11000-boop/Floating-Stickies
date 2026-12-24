@@ -60,6 +60,7 @@ class NoteEditorActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         }
 
+        // زر العين: يحافظ على لون النوت ونصها ويعوّمها ويخرج للشاشة الرئيسية للموبايل
         findViewById<ImageButton>(R.id.btnFloatFromEditor).apply {
             setColorFilter(textColor)
             setOnClickListener {
@@ -71,9 +72,17 @@ class NoteEditorActivity : AppCompatActivity() {
                     val sIntent = Intent(this@NoteEditorActivity, FloatingNoteService::class.java).apply {
                         putExtra("note_id", note.id)
                         putExtra("color", note.color.name)
+                        putExtra("title", note.title)
+                        putExtra("content", note.content)
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(sIntent)
                     else startService(sIntent)
+
+                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    startActivity(homeIntent)
                     finish()
                 }
             }
