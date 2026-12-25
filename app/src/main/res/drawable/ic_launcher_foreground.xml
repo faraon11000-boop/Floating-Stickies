@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- الورقة الخضراء (خلف أعلى اليسار) -->
+    <path
+        android:fillColor="#43A047"
+        android:pathData="M34,29 L64,29 Q67,29 67,32 L67,62 Q67,65 64,65 L34,65 Q31,65 31,62 L31,32 Q31,29 34,29 Z" />
+
+    <!-- الورقة الوردية (أسفل اليسار) -->
+    <path
+        android:fillColor="#EC407A"
+        android:pathData="M32,40 L62,40 Q65,40 65,43 L65,73 Q65,76 62,76 L32,76 Q29,76 29,73 L29,43 Q29,40 32,40 Z" />
+
+    <!-- الورقة الصفراء (اليمين) -->
+    <path
+        android:fillColor="#FDE442"
+        android:pathData="M45,36 L75,36 Q78,36 78,39 L78,69 Q78,72 75,72 L45,72 Q42,72 42,69 L42,39 Q42,36 45,36 Z" />
+
+    <!-- ظل خفيف خلف الورقة الزرقاء -->
+    <path
+        android:fillColor="#22000000"
+        android:pathData="M39.5,35.5 L69.5,35.5 Q72.5,35.5 72.5,38.5 L72.5,63.5 L64.5,71.5 L39.5,71.5 Q36.5,71.5 36.5,68.5 L36.5,38.5 Q36.5,35.5 39.5,35.5 Z" />
+
+    <!-- الورقة الزرقاء في المقدمة مع قصّة الزاوية المثنية -->
+    <path
+        android:fillColor="#1E88E5"
+        android:pathData="M38,34 L68,34 Q71,34 71,37 L71,62 L63,70 L38,70 Q35,70 35,67 L35,37 Q35,34 38,34 Z" />
+
+    <!-- ثنية الزاوية السفلية اليمنى -->
+    <path
+        android:fillColor="#81D4FA"
+        android:pathData="M63,70 L63,64 Q63,62 65,62 L71,62 Z" />
+
+    <!-- ظل القلم -->
+    <path
+        android:fillColor="#26000000"
+        android:pathData="M45.5,58.75 V62.5 H49.25 L60.31,51.44 L56.56,47.69 L45.5,58.75 Z M63.21,48.54 C63.6,48.15 63.6,47.52 63.21,47.13 L60.87,44.79 C60.48,44.4 59.85,44.4 59.46,44.79 L57.63,46.62 L61.38,50.37 L63.21,48.54 Z" />
+
+    <!-- القلم الأبيض في المنتصف -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,57.25 V61 H47.75 L58.81,49.94 L55.06,46.19 L44,57.25 Z M61.71,47.04 C62.1,46.65 62.1,46.02 61.71,45.63 L59.37,43.29 C58.98,42.9 58.35,42.9 57.96,43.29 L56.13,45.12 L59.88,48.87 L61.71,47.04 Z" />
+</vector>
