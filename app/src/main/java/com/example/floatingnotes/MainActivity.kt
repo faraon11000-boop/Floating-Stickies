@@ -1,6 +1,7 @@
 package com.example.floatingnotes
 
 import android.content.*
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +20,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 
 class MainActivity : AppCompatActivity() {
@@ -37,6 +39,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+
+        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        toolbar.setTitleTextColor(Color.parseColor("#283593"))
 
         val mainRoot = findViewById<View>(R.id.mainRoot)
         val headerWrapper = findViewById<LinearLayout>(R.id.headerWrapper)
@@ -77,7 +82,6 @@ class MainActivity : AppCompatActivity() {
         )
         recyclerNotes.adapter = adapter
 
-        // زر + أسفل الشاشة: ينشئ نوت بلون مختلف ويخرج بها عائمة فوق الشاشة الرئيسية
         fabAdd.setOnClickListener {
             val nextColor = notes.firstOrNull()?.color?.nextColor() ?: NoteColor.YELLOW
             val newNote = Note(color = nextColor)
@@ -87,13 +91,25 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        reloadNotes()
         val filter = IntentFilter(FloatingNoteService.ACTION_NOTES_UPDATED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(updateReceiver, filter, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(updateReceiver, filter)
         }
+
+        // عند العودة لشاشة البرنامج: إخراج النوتس الملتصقة/العائمة وترتيبها داخل شبكة التطبيق
+        if (FloatingNoteService.isRunning &&
+            System.currentTimeMillis() - FloatingNoteService.lastLaunchTime > 1500L
+        ) {
+            runCatching {
+                startService(
+                    Intent(this, FloatingNoteService::class.java)
+                        .setAction(FloatingNoteService.ACTION_RETURN_TO_APP)
+                )
+            }
+        }
+        reloadNotes()
     }
 
     override fun onPause() {
@@ -118,6 +134,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         try {
+            FloatingNoteService.lastLaunchTime = System.currentTimeMillis()
             val serviceIntent = Intent(this, FloatingNoteService::class.java).apply {
                 putExtra("note_id", note.id)
                 putExtra("color", note.color.name)
