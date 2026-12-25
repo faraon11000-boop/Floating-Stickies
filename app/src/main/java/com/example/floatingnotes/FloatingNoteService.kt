@@ -16,15 +16,22 @@ class FloatingNoteService : Service() {
 
     companion object {
         const val ACTION_NOTES_UPDATED = "com.example.floatingnotes.NOTES_UPDATED"
+        const val ACTION_RETURN_TO_APP = "com.example.floatingnotes.RETURN_TO_APP"
         private const val CHANNEL_ID = "floating_notes_channel"
         private const val NOTIF_ID = 1001
+
+        var isRunning: Boolean = false
+        var lastLaunchTime: Long = 0L
     }
 
     private data class WindowEntry(
+        val note: Note,
         val root: View,
         val edgeTab: View,
         val container: View,
-        val params: WindowManager.LayoutParams
+        val etBody: EditText,
+        val params: WindowManager.LayoutParams,
+        var isDocked: Boolean = false
     )
 
     private lateinit var windowManager: WindowManager
@@ -33,11 +40,17 @@ class FloatingNoteService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundNotification()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_RETURN_TO_APP) {
+            collapseAllToAppGrid()
+            return START_NOT_STICKY
+        }
+
         startForegroundNotification()
         val noteId = intent?.getStringExtra("note_id")
         val colorName = intent?.getStringExtra("color")
@@ -66,6 +79,19 @@ class FloatingNoteService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun collapseAllToAppGrid() {
+        activeWindows.values.forEach { entry ->
+            entry.note.content = entry.etBody.text.toString()
+            if (entry.note.content.isNotBlank() || entry.note.title.isNotBlank() || entry.isDocked) {
+                NoteRepository.saveOrUpdate(this, entry.note)
+            }
+            runCatching { windowManager.removeView(entry.root) }
+        }
+        activeWindows.clear()
+        sendBroadcast(Intent(ACTION_NOTES_UPDATED).setPackage(packageName))
+        stopSelf()
+    }
 
     private fun startForegroundNotification() {
         try {
@@ -147,7 +173,6 @@ class FloatingNoteService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
-        // إضافة FLAG_NOT_TOUCH_MODAL مهمة جداً لتمرير اللمس لكل النوتس الأخرى بحرية
         val params = WindowManager.LayoutParams(
             savedWidth,
             savedHeight,
@@ -162,15 +187,16 @@ class FloatingNoteService : Service() {
             y = (130 * density).toInt() + offset
         }
 
+        val entry = WindowEntry(note, root, edgeTab, container, etBody, params)
+
         etBody.setOnTouchListener { v, event ->
             if (event.action == MotionEvent.ACTION_DOWN) {
-                // إزالة التركيز من النوافذ الأخرى أولاً حتى لا تحجب اللمس
-                activeWindows.values.forEach { entry ->
-                    if (entry.root !== root &&
-                        (entry.params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0
+                activeWindows.values.forEach { other ->
+                    if (other.root !== root &&
+                        (other.params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0
                     ) {
-                        entry.params.flags = entry.params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        runCatching { windowManager.updateViewLayout(entry.root, entry.params) }
+                        other.params.flags = other.params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        runCatching { windowManager.updateViewLayout(other.root, other.params) }
                     }
                 }
                 params.flags = (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
@@ -213,22 +239,28 @@ class FloatingNoteService : Service() {
                     when {
                         params.x <= edgeThreshold -> {
                             isDockedRight = false
+                            entry.isDocked = true
+                            val dockedCount = activeWindows.values.count { it !== entry && it.isDocked }
                             savedWidth = params.width; savedHeight = params.height
                             container.visibility = View.GONE
                             edgeTab.visibility = View.VISIBLE
                             params.width = WindowManager.LayoutParams.WRAP_CONTENT
                             params.height = WindowManager.LayoutParams.WRAP_CONTENT
                             params.x = 0
+                            params.y = (100 * density).toInt() + dockedCount * (84 * density).toInt()
                             windowManager.updateViewLayout(root, params)
                         }
                         params.x + params.width >= screenWidth - edgeThreshold -> {
                             isDockedRight = true
+                            entry.isDocked = true
+                            val dockedCount = activeWindows.values.count { it !== entry && it.isDocked }
                             savedWidth = params.width; savedHeight = params.height
                             container.visibility = View.GONE
                             edgeTab.visibility = View.VISIBLE
                             params.width = WindowManager.LayoutParams.WRAP_CONTENT
                             params.height = WindowManager.LayoutParams.WRAP_CONTENT
                             params.x = screenWidth - (34 * density).toInt()
+                            params.y = (100 * density).toInt() + dockedCount * (84 * density).toInt()
                             windowManager.updateViewLayout(root, params)
                         }
                     }
@@ -239,6 +271,7 @@ class FloatingNoteService : Service() {
         }
 
         edgeTab.setOnClickListener {
+            entry.isDocked = false
             edgeTab.visibility = View.GONE
             container.visibility = View.VISIBLE
             val clp = container.layoutParams
@@ -330,10 +363,11 @@ class FloatingNoteService : Service() {
         }
 
         windowManager.addView(root, params)
-        activeWindows[note.id] = WindowEntry(root, edgeTab, container, params)
+        activeWindows[note.id] = entry
     }
 
     override fun onDestroy() {
+        isRunning = false
         activeWindows.values.forEach { runCatching { windowManager.removeView(it.root) } }
         activeWindows.clear()
         super.onDestroy()
