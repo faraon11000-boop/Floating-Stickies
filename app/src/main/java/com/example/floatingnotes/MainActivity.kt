@@ -9,54 +9,92 @@ import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
+import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.cardview.widget.CardView
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var drawerLayout: DrawerLayout
     private lateinit var recyclerNotes: RecyclerView
+    private lateinit var rvCategories: RecyclerView
+    private lateinit var tvActiveCategoryBar: TextView
+    private lateinit var gridLayoutManager: GridLayoutManager
     private lateinit var adapter: NotesAdapter
-    private val notes = mutableListOf<Note>()
+    private lateinit var categoryAdapter: CategoriesAdapter
+
+    private val allNotes = mutableListOf<Note>()
+    private val visibleNotes = mutableListOf<Note>()
+    private val categories = mutableListOf<String>()
+    private var selectedCategory: String? = null // null = All Notes
+    private var isSingleColumn = false
 
     private val updateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            reloadNotes()
+            reloadData()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.parseColor("#F5F5F5")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        // جعل أزرار الشاشة السفلية (رجوع، دائرة، مربع) باللون الرصاصي/الداكن
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightNavigationBars = true
+        }
+
         setContentView(R.layout.activity_main)
 
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
-        toolbar.setTitleTextColor(Color.parseColor("#283593"))
+        val prefs = getSharedPreferences("floating_notes_prefs", Context.MODE_PRIVATE)
+        isSingleColumn = prefs.getBoolean("is_single_column", false)
 
+        drawerLayout = findViewById(R.id.drawerLayout)
         val mainRoot = findViewById<View>(R.id.mainRoot)
         val headerWrapper = findViewById<LinearLayout>(R.id.headerWrapper)
+        val drawerHeader = findViewById<LinearLayout>(R.id.drawerHeader)
+        val drawerPanel = findViewById<LinearLayout>(R.id.drawerPanel)
+        val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
+        val btnToggleLayout = findViewById<ImageButton>(R.id.btnToggleLayout)
+        val btnNewCategory = findViewById<Button>(R.id.btnNewCategory)
         val fabAdd = findViewById<FloatingActionButton>(R.id.fabAdd)
+        tvActiveCategoryBar = findViewById(R.id.tvActiveCategoryBar)
+
         recyclerNotes = findViewById(R.id.recyclerNotes)
-        recyclerNotes.layoutManager = GridLayoutManager(this, 2)
+        gridLayoutManager = GridLayoutManager(this, if (isSingleColumn) 1 else 2)
+        recyclerNotes.layoutManager = gridLayoutManager
+
+        rvCategories = findViewById(R.id.rvCategories)
+        rvCategories.layoutManager = LinearLayoutManager(this)
 
         val density = resources.displayMetrics.density
         val baseFabMargin = (20 * density).toInt()
 
-        ViewCompat.setOnApplyWindowInsetsListener(mainRoot) { _, windowInsets ->
+        ViewCompat.setOnApplyWindowInsetsListener(drawerLayout) { _, windowInsets ->
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             headerWrapper.setPadding(0, insets.top, 0, 0)
+            drawerHeader.setPadding((16 * density).toInt(), insets.top + (12 * density).toInt(), (16 * density).toInt(), (14 * density).toInt())
+            drawerPanel.setPadding(0, 0, 0, insets.bottom)
+
             recyclerNotes.setPadding(
                 (8 * density).toInt(),
                 (8 * density).toInt(),
@@ -70,21 +108,60 @@ class MainActivity : AppCompatActivity() {
         }
 
         adapter = NotesAdapter(
-            notes = notes,
+            notes = visibleNotes,
+            isSingleColumnProvider = { isSingleColumn },
             onOpenFullScreen = { note ->
                 startActivity(Intent(this, NoteEditorActivity::class.java).putExtra("note_id", note.id))
             },
             onFloatNote = { note -> launchFloatingNote(note) },
             onDeleteNote = { note ->
                 NoteRepository.delete(this, note.id)
-                reloadNotes()
-            }
+                reloadData()
+            },
+            onChangeCategory = { note -> showMoveCategoryDialog(note) }
         )
         recyclerNotes.adapter = adapter
 
+        categoryAdapter = CategoriesAdapter(
+            onSelect = { categoryOrNull ->
+                selectedCategory = categoryOrNull
+                drawerLayout.closeDrawer(GravityCompat.START)
+                applyFilterAndRefresh()
+            },
+            onDelete = { categoryName ->
+                AlertDialog.Builder(this)
+                    .setTitle("Delete Category")
+                    .setMessage("Delete \"$categoryName\"? Notes inside will move to General.")
+                    .setPositiveButton("Delete") { _, _ ->
+                        if (selectedCategory == categoryName) selectedCategory = null
+                        CategoryRepository.delete(this, categoryName)
+                        reloadData()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        )
+        rvCategories.adapter = categoryAdapter
+
+        btnMenu.setOnClickListener {
+            drawerLayout.openDrawer(GravityCompat.START)
+        }
+
+        btnToggleLayout.setOnClickListener {
+            isSingleColumn = !isSingleColumn
+            prefs.edit().putBoolean("is_single_column", isSingleColumn).apply()
+            gridLayoutManager.spanCount = if (isSingleColumn) 1 else 2
+            adapter.notifyDataSetChanged()
+        }
+
+        btnNewCategory.setOnClickListener {
+            showCreateCategoryDialog()
+        }
+
         fabAdd.setOnClickListener {
-            val nextColor = notes.firstOrNull()?.color?.nextColor() ?: NoteColor.YELLOW
-            val newNote = Note(color = nextColor)
+            val nextColor = allNotes.firstOrNull()?.color?.nextColor() ?: NoteColor.YELLOW
+            val targetCategory = selectedCategory ?: CategoryRepository.DEFAULT_CATEGORY
+            val newNote = Note(color = nextColor, category = targetCategory)
             launchFloatingNote(newNote)
         }
     }
@@ -98,7 +175,6 @@ class MainActivity : AppCompatActivity() {
             registerReceiver(updateReceiver, filter)
         }
 
-        // عند العودة لشاشة البرنامج: إخراج النوتس الملتصقة/العائمة وترتيبها داخل شبكة التطبيق
         if (FloatingNoteService.isRunning &&
             System.currentTimeMillis() - FloatingNoteService.lastLaunchTime > 1500L
         ) {
@@ -109,7 +185,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-        reloadNotes()
+        reloadData()
     }
 
     override fun onPause() {
@@ -117,20 +193,76 @@ class MainActivity : AppCompatActivity() {
         unregisterReceiver(updateReceiver)
     }
 
-    private fun reloadNotes() {
-        notes.clear()
-        notes.addAll(NoteRepository.getAll(this))
+    private fun reloadData() {
+        allNotes.clear()
+        allNotes.addAll(NoteRepository.getAll(this))
+        categories.clear()
+        categories.addAll(CategoryRepository.getAll(this))
+        applyFilterAndRefresh()
+    }
+
+    private fun applyFilterAndRefresh() {
+        visibleNotes.clear()
+        if (selectedCategory == null) {
+            visibleNotes.addAll(allNotes)
+            tvActiveCategoryBar.visibility = View.GONE
+        } else {
+            visibleNotes.addAll(allNotes.filter { it.category == selectedCategory })
+            tvActiveCategoryBar.text = "Category: $selectedCategory"
+            tvActiveCategoryBar.visibility = View.VISIBLE
+        }
         adapter.notifyDataSetChanged()
+        categoryAdapter.submit(categories, allNotes, selectedCategory)
+    }
+
+    private fun showCreateCategoryDialog(onCreated: ((String) -> Unit)? = null) {
+        val input = EditText(this).apply {
+            hint = "Category name..."
+            setPadding(48, 32, 48, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("New Category")
+            .setView(input)
+            .setPositiveButton("Create") { _, _ ->
+                val name = input.text.toString().trim()
+                if (CategoryRepository.add(this, name)) {
+                    reloadData()
+                    onCreated?.invoke(name)
+                } else {
+                    Toast.makeText(this, "Enter a unique category name", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showMoveCategoryDialog(note: Note) {
+        val cats = CategoryRepository.getAll(this)
+        val items = cats.toTypedArray()
+        val checked = cats.indexOf(note.category).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Select Category")
+            .setSingleChoiceItems(items, checked) { dialog, which ->
+                note.category = cats[which]
+                NoteRepository.saveOrUpdate(this, note)
+                reloadData()
+                dialog.dismiss()
+            }
+            .setNeutralButton("+ New Category") { _, _ ->
+                showCreateCategoryDialog { createdName ->
+                    note.category = createdName
+                    NoteRepository.saveOrUpdate(this, note)
+                    reloadData()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     fun launchFloatingNote(note: Note) {
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "يرجى تفعيل صلاحية الظهور فوق التطبيقات الأخرى", Toast.LENGTH_LONG).show()
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             return
         }
         try {
@@ -140,6 +272,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra("color", note.color.name)
                 putExtra("title", note.title)
                 putExtra("content", note.content)
+                putExtra("category", note.category)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent)
@@ -159,16 +292,20 @@ class MainActivity : AppCompatActivity() {
 
 class NotesAdapter(
     private val notes: List<Note>,
+    private val isSingleColumnProvider: () -> Boolean,
     private val onOpenFullScreen: (Note) -> Unit,
     private val onFloatNote: (Note) -> Unit,
-    private val onDeleteNote: (Note) -> Unit
+    private val onDeleteNote: (Note) -> Unit,
+    private val onChangeCategory: (Note) -> Unit
 ) : RecyclerView.Adapter<NotesAdapter.NoteVH>() {
 
     class NoteVH(view: View) : RecyclerView.ViewHolder(view) {
+        val cardNote: CardView = view.findViewById(R.id.cardNote)
         val bodyContainer: LinearLayout = view.findViewById(R.id.noteBodyContainer)
         val header: LinearLayout = view.findViewById(R.id.noteHeader)
         val title: TextView = view.findViewById(R.id.tvCardTitle)
         val content: TextView = view.findViewById(R.id.tvCardContent)
+        val category: TextView = view.findViewById(R.id.tvCardCategory)
         val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteCard)
     }
 
@@ -181,18 +318,74 @@ class NotesAdapter(
 
     override fun onBindViewHolder(holder: NoteVH, position: Int) {
         val note = notes[position]
-        val textColor = if (note.color.isLightText) 0xFFFFFFFF.toInt() else 0xFF212121.toInt()
+        val density = holder.itemView.resources.displayMetrics.density
+        val lp = holder.cardNote.layoutParams
+        lp.height = ((if (isSingleColumnProvider()) 125 else 180) * density).toInt()
+        holder.cardNote.layoutParams = lp
 
+        val textColor = if (note.color.isLightText) 0xFFFFFFFF.toInt() else 0xFF212121.toInt()
         holder.bodyContainer.setBackgroundColor(note.color.bodyColor())
         holder.header.setBackgroundColor(note.color.headerColor())
         holder.title.setTextColor(textColor)
         holder.content.setTextColor(textColor)
+        holder.category.setTextColor(textColor)
 
         holder.title.text = note.title
         holder.content.text = note.content
+        holder.category.text = note.category
 
         holder.header.setOnClickListener { onFloatNote(note) }
         holder.content.setOnClickListener { onOpenFullScreen(note) }
+        holder.content.setOnLongClickListener { onChangeCategory(note); true }
+        holder.category.setOnClickListener { onChangeCategory(note) }
         holder.btnDelete.setOnClickListener { onDeleteNote(note) }
+    }
+}
+
+class CategoriesAdapter(
+    private val onSelect: (String?) -> Unit,
+    private val onDelete: (String) -> Unit
+) : RecyclerView.Adapter<CategoriesAdapter.CatVH>() {
+
+    private data class Row(val name: String, val filterValue: String?, val count: Int, val deletable: Boolean)
+
+    private val rows = mutableListOf<Row>()
+    private var selected: String? = null
+
+    fun submit(categories: List<String>, notes: List<Note>, selectedCategory: String?) {
+        selected = selectedCategory
+        rows.clear()
+        rows.add(Row("All Notes", null, notes.size, false))
+        categories.forEach { cat ->
+            rows.add(Row(cat, cat, notes.count { it.category == cat }, cat != CategoryRepository.DEFAULT_CATEGORY))
+        }
+        notifyDataSetChanged()
+    }
+
+    class CatVH(view: View) : RecyclerView.ViewHolder(view) {
+        val rowLayout: LinearLayout = view.findViewById(R.id.categoryRow)
+        val tvName: TextView = view.findViewById(R.id.tvCategoryName)
+        val tvCount: TextView = view.findViewById(R.id.tvCategoryCount)
+        val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteCategory)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CatVH {
+        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false)
+        return CatVH(v)
+    }
+
+    override fun getItemCount(): Int = rows.size
+
+    override fun onBindViewHolder(holder: CatVH, position: Int) {
+        val item = rows[position]
+        val isSelected = item.filterValue == selected
+        holder.rowLayout.setBackgroundColor(if (isSelected) 0xFFFFF59D.toInt() else Color.TRANSPARENT)
+        holder.tvName.text = item.name
+        holder.tvName.setTextColor(if (isSelected) 0xFF283593.toInt() else 0xFF212121.toInt())
+        holder.tvCount.text = "(${item.count})"
+        holder.btnDelete.visibility = if (item.deletable) View.VISIBLE else View.GONE
+
+        holder.rowLayout.setOnClickListener { onSelect(item.filterValue) }
+        holder.btnDelete.setOnClickListener { onDelete(item.name) }
     }
 }
