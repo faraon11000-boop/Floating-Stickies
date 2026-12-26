@@ -48,6 +48,18 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- اختيار فئة النوت من داخل المحرر -->
+    <TextView
+        android:id="@+id/tvEditorCategory"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:background="#1A000000"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="16dp"
+        android:textDirection="anyRtl"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
     <EditText
         android:id="@+id/etEditorBody"
         android:layout_width="match_parent"
