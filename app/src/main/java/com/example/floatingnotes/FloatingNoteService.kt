@@ -56,6 +56,7 @@ class FloatingNoteService : Service() {
         val colorName = intent?.getStringExtra("color")
         val titleExtra = intent?.getStringExtra("title") ?: ""
         val contentExtra = intent?.getStringExtra("content") ?: ""
+        val categoryExtra = intent?.getStringExtra("category") ?: CategoryRepository.DEFAULT_CATEGORY
         val fallbackColor = runCatching { NoteColor.valueOf(colorName ?: "") }.getOrDefault(NoteColor.YELLOW)
 
         val note = if (noteId != null) {
@@ -63,10 +64,16 @@ class FloatingNoteService : Service() {
                 id = noteId,
                 title = titleExtra,
                 content = contentExtra,
-                color = fallbackColor
+                color = fallbackColor,
+                category = categoryExtra
             )
         } else {
-            Note(title = titleExtra, content = contentExtra, color = fallbackColor)
+            Note(
+                title = titleExtra,
+                content = contentExtra,
+                color = fallbackColor,
+                category = categoryExtra
+            )
         }
 
         try {
@@ -138,8 +145,8 @@ class FloatingNoteService : Service() {
         )
         val density = resources.displayMetrics.density
         val screenWidth = resources.displayMetrics.widthPixels
-        val minW = (140 * density).toInt()
-        val minH = (130 * density).toInt()
+        val minW = (130 * density).toInt()
+        val minH = (120 * density).toInt()
         val maxW = (screenWidth * 0.95f).toInt()
         val maxH = (resources.displayMetrics.heightPixels * 0.80f).toInt()
 
@@ -166,8 +173,8 @@ class FloatingNoteService : Service() {
         etBody.setText(note.content)
 
         val offset = ((activeWindows.size % 6) * 24 * density).toInt()
-        var savedWidth = (220 * density).toInt()
-        var savedHeight = (200 * density).toInt()
+        var savedWidth = (180 * density).toInt()
+        var savedHeight = (165 * density).toInt()
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -314,7 +321,7 @@ class FloatingNoteService : Service() {
 
         btnAdd.setOnClickListener {
             val nextColor = lastColor.nextColor()
-            addFloatingWindow(Note(color = nextColor))
+            addFloatingWindow(Note(color = nextColor, category = note.category))
         }
 
         btnCopyPaste.setOnClickListener { anchor ->
