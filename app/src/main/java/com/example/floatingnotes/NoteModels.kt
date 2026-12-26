@@ -26,6 +26,7 @@ data class Note(
     var title: String = "",
     var content: String = "",
     var color: NoteColor = NoteColor.YELLOW,
+    var category: String = "General",
     var updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -48,6 +49,7 @@ object NoteRepository {
                     title = obj.optString("title", ""),
                     content = obj.optString("content", ""),
                     color = color,
+                    category = obj.optString("category", "General").ifBlank { "General" },
                     updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
                 )
             )
@@ -70,6 +72,18 @@ object NoteRepository {
         persist(context, list)
     }
 
+    fun moveCategoryNotesToDefault(context: Context, oldCategory: String) {
+        val list = getAll(context)
+        var changed = false
+        list.forEach {
+            if (it.category == oldCategory) {
+                it.category = "General"
+                changed = true
+            }
+        }
+        if (changed) persist(context, list)
+    }
+
     private fun persist(context: Context, list: List<Note>) {
         val arr = JSONArray()
         list.forEach { n ->
@@ -78,10 +92,59 @@ object NoteRepository {
                 put("title", n.title)
                 put("content", n.content)
                 put("color", n.color.name)
+                put("category", n.category)
                 put("updatedAt", n.updatedAt)
             })
         }
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_NOTES, arr.toString()).apply()
+    }
+}
+
+object CategoryRepository {
+    private const val PREF_NAME = "floating_notes_prefs"
+    private const val KEY_CATEGORIES = "categories_json"
+    const val DEFAULT_CATEGORY = "General"
+
+    fun getAll(context: Context): MutableList<String> {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_CATEGORIES, null)
+        if (raw == null) {
+            val defaults = mutableListOf("General", "Work", "Personal")
+            persist(context, defaults)
+            return defaults
+        }
+        val arr = JSONArray(raw)
+        val list = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val name = arr.optString(i).trim()
+            if (name.isNotEmpty() && !list.contains(name)) list.add(name)
+        }
+        if (!list.contains(DEFAULT_CATEGORY)) list.add(0, DEFAULT_CATEGORY)
+        return list
+    }
+
+    fun add(context: Context, name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val list = getAll(context)
+        if (list.any { it.equals(trimmed, ignoreCase = true) }) return false
+        list.add(trimmed)
+        persist(context, list)
+        return true
+    }
+
+    fun delete(context: Context, name: String) {
+        if (name == DEFAULT_CATEGORY) return
+        val list = getAll(context).filterNot { it == name }
+        persist(context, list)
+        NoteRepository.moveCategoryNotesToDefault(context, name)
+    }
+
+    private fun persist(context: Context, list: List<String>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_CATEGORIES, arr.toString()).apply()
     }
 }
