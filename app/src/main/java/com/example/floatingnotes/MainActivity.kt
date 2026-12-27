@@ -170,7 +170,6 @@ class MainActivity : AppCompatActivity() {
             drawerLayout.openDrawer(GravityCompat.START)
         }
 
-        // زر العدسة: فتح أو إغلاق شريط البحث الفوري
         btnSearch.setOnClickListener {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             if (searchBarWrapper.visibility == View.GONE) {
@@ -317,11 +316,10 @@ class MainActivity : AppCompatActivity() {
         }
         val etEmail = TextInputEditText(tilEmail.context).apply {
             inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            singleLine = true
+            isSingleLine = true
         }
         tilEmail.addView(etEmail)
 
-        // حقل الباسورد مع أيقونة العين لإظهار/إخفاء كلمة المرور ومراجعتها
         val tilPassword = TextInputLayout(this).apply {
             hint = "Password (min 6 characters)"
             endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
@@ -329,7 +327,7 @@ class MainActivity : AppCompatActivity() {
         }
         val etPassword = TextInputEditText(tilPassword.context).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            singleLine = true
+            isSingleLine = true
         }
         tilPassword.addView(etPassword)
 
