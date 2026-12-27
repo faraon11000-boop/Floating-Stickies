@@ -7,7 +7,6 @@
     android:layout_height="match_parent"
     android:layoutDirection="ltr">
 
-    <!-- المحتوى الرئيسي -->
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:id="@+id/mainRoot"
         android:layout_width="match_parent"
@@ -19,7 +18,6 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <!-- الشريط العلوي: ☰ + Floating Stickies + رمز الـ 4 مربعات -->
             <LinearLayout
                 android:id="@+id/headerWrapper"
                 android:layout_width="match_parent"
@@ -66,7 +64,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- شريط اسم الفئة الحالية عند اختيار فئة معينة -->
             <TextView
                 android:id="@+id/tvActiveCategoryBar"
                 android:layout_width="match_parent"
@@ -102,7 +99,7 @@
             app:srcCompat="@drawable/ic_note_add" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
-    <!-- النافذة الطولية الجانبية من اليسار لليمين (بالإنجليزية مع دعم العربية) -->
+    <!-- النافذة الجانبية للفئات وحساب المزامنة -->
     <LinearLayout
         android:id="@+id/drawerPanel"
         android:layout_width="270dp"
@@ -147,7 +144,7 @@
             android:id="@+id/btnNewCategory"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="48dp"
             android:gravity="start|center_vertical"
             android:paddingHorizontal="16dp"
             android:text="+ New Category"
@@ -155,5 +152,66 @@
             android:textColor="#EC407A"
             android:textSize="15sp"
             android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#E0E0E0" />
+
+        <!-- قسم حساب Gmail والمزامنة السحابية -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FAFAFA"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Cloud Sync (Email)"
+                android:textColor="#283593"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAccountStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Not signed in"
+                android:textColor="#616161"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnAccountAction"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="Sign In / Backup"
+                    android:textAllCaps="false"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnSyncNow"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:text="Sync"
+                    android:textAllCaps="false"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </androidx.drawerlayout.widget.DrawerLayout>
