@@ -1,15 +1,18 @@
 package com.example.floatingnotes
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
+import android.text.Editable
+import android.text.Spannable
+import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
+import android.view.View
+import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -18,10 +21,22 @@ import androidx.core.view.WindowInsetsCompat
 
 class NoteEditorActivity : AppCompatActivity() {
 
+    private data class MatchItem(val isTitle: Boolean, val start: Int, val end: Int)
+
     private lateinit var note: Note
     private lateinit var etTitle: EditText
     private lateinit var etBody: EditText
     private lateinit var tvCategory: TextView
+    private lateinit var scrollView: ScrollView
+    private lateinit var noteSearchBar: LinearLayout
+    private lateinit var etNoteSearch: EditText
+    private lateinit var tvMatchCount: TextView
+
+    private val matches = mutableListOf<MatchItem>()
+    private val appliedSpans = mutableListOf<Any>()
+    private var currentMatchIndex = -1
+    private var activeSearchQuery = ""
+    private var isUpdatingText = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +44,7 @@ class NoteEditorActivity : AppCompatActivity() {
         setContentView(R.layout.activity_note_editor)
 
         val noteId = intent.getStringExtra("note_id") ?: ""
+        activeSearchQuery = intent.getStringExtra("search_query")?.trim() ?: ""
         note = NoteRepository.getById(this, noteId) ?: Note()
 
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -40,6 +56,16 @@ class NoteEditorActivity : AppCompatActivity() {
         etTitle = findViewById(R.id.etEditorTitle)
         etBody = findViewById(R.id.etEditorBody)
         tvCategory = findViewById(R.id.tvEditorCategory)
+        scrollView = findViewById(R.id.editorScrollView)
+        noteSearchBar = findViewById(R.id.noteSearchBar)
+        etNoteSearch = findViewById(R.id.etNoteSearch)
+        tvMatchCount = findViewById(R.id.tvMatchCount)
+
+        val density = resources.displayMetrics.density
+        noteSearchBar.background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = 24f * density
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
             val insets = windowInsets.getInsets(
@@ -109,6 +135,144 @@ class NoteEditorActivity : AppCompatActivity() {
                     }
                     startActivity(homeIntent)
                     finish()
+                }
+            }
+        }
+
+        findViewById<ImageButton>(R.id.btnPrevMatch).setOnClickListener {
+            if (matches.isNotEmpty()) {
+                currentMatchIndex = if (currentMatchIndex <= 0) matches.size - 1 else currentMatchIndex - 1
+                renderHighlightsAndScroll(scrollToCurrent = true)
+            }
+        }
+
+        findViewById<ImageButton>(R.id.btnNextMatch).setOnClickListener {
+            if (matches.isNotEmpty()) {
+                currentMatchIndex = (currentMatchIndex + 1) % matches.size
+                renderHighlightsAndScroll(scrollToCurrent = true)
+            }
+        }
+
+        findViewById<ImageButton>(R.id.btnCloseNoteSearch).setOnClickListener {
+            activeSearchQuery = ""
+            noteSearchBar.visibility = View.GONE
+            clearHighlights()
+        }
+
+        etNoteSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (isUpdatingText) return
+                activeSearchQuery = s?.toString()?.trim() ?: ""
+                rebuildMatches(resetIndex = true)
+                renderHighlightsAndScroll(scrollToCurrent = true)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        val bodyWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (noteSearchBar.visibility == View.VISIBLE && activeSearchQuery.isNotEmpty()) {
+                    rebuildMatches(resetIndex = false)
+                    renderHighlightsAndScroll(scrollToCurrent = false)
+                }
+            }
+        }
+        etTitle.addTextChangedListener(bodyWatcher)
+        etBody.addTextChangedListener(bodyWatcher)
+
+        if (activeSearchQuery.isNotEmpty()) {
+            noteSearchBar.visibility = View.VISIBLE
+            isUpdatingText = true
+            etNoteSearch.setText(activeSearchQuery)
+            isUpdatingText = false
+            etBody.post {
+                rebuildMatches(resetIndex = true)
+                renderHighlightsAndScroll(scrollToCurrent = true)
+            }
+        }
+    }
+
+    private fun rebuildMatches(resetIndex: Boolean) {
+        matches.clear()
+        val q = activeSearchQuery
+        if (q.isEmpty()) {
+            currentMatchIndex = -1
+            tvMatchCount.text = "0/0"
+            return
+        }
+
+        val titleStr = etTitle.text.toString()
+        var idx = titleStr.indexOf(q, ignoreCase = true)
+        while (idx >= 0) {
+            matches.add(MatchItem(true, idx, idx + q.length))
+            idx = titleStr.indexOf(q, idx + q.length, ignoreCase = true)
+        }
+
+        val bodyStr = etBody.text.toString()
+        idx = bodyStr.indexOf(q, ignoreCase = true)
+        while (idx >= 0) {
+            matches.add(MatchItem(false, idx, idx + q.length))
+            idx = bodyStr.indexOf(q, idx + q.length, ignoreCase = true)
+        }
+
+        currentMatchIndex = when {
+            matches.isEmpty() -> -1
+            resetIndex || currentMatchIndex < 0 || currentMatchIndex >= matches.size -> 0
+            else -> currentMatchIndex
+        }
+    }
+
+    private fun clearHighlights() {
+        val titleEditable = etTitle.text
+        val bodyEditable = etBody.text
+        appliedSpans.forEach { span ->
+            titleEditable?.removeSpan(span)
+            bodyEditable?.removeSpan(span)
+        }
+        appliedSpans.clear()
+    }
+
+    private fun renderHighlightsAndScroll(scrollToCurrent: Boolean) {
+        clearHighlights()
+
+        if (matches.isEmpty()) {
+            tvMatchCount.text = "0/0"
+            return
+        }
+
+        tvMatchCount.text = "${currentMatchIndex + 1}/${matches.size}"
+
+        // لون غامق على الخلفيات ذات النص الأبيض (الأزرق والوردي والأخضر)، ولون دافئ بارز على الأصفر
+        val normalBg = if (note.color.isLightText) 0x88000000.toInt() else 0xFFFFB300.toInt()
+        val activeBg = if (note.color.isLightText) 0xDD000000.toInt() else 0xFFFB8C00.toInt()
+
+        val titleEditable = etTitle.text
+        val bodyEditable = etBody.text
+
+        matches.forEachIndexed { index, item ->
+            val bg = if (index == currentMatchIndex) activeBg else normalBg
+            val span = BackgroundColorSpan(bg)
+            val target = if (item.isTitle) titleEditable else bodyEditable
+            if (target != null && item.end <= target.length) {
+                target.setSpan(span, item.start, item.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                appliedSpans.add(span)
+            }
+        }
+
+        if (scrollToCurrent && currentMatchIndex in matches.indices) {
+            val current = matches[currentMatchIndex]
+            if (current.isTitle) {
+                scrollView.smoothScrollTo(0, 0)
+            } else {
+                val layout = etBody.layout
+                if (layout != null) {
+                    val line = layout.getLineForOffset(current.start.coerceAtMost(etBody.text.length))
+                    val y = layout.getLineTop(line)
+                    val margin = (40 * resources.displayMetrics.density).toInt()
+                    scrollView.smoothScrollTo(0, (y - margin).coerceAtLeast(0))
                 }
             }
         }
