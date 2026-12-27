@@ -6,10 +6,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -24,6 +27,8 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,6 +36,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var recyclerNotes: RecyclerView
     private lateinit var rvCategories: RecyclerView
     private lateinit var tvActiveCategoryBar: TextView
+    private lateinit var searchBarWrapper: LinearLayout
+    private lateinit var etSearch: EditText
     private lateinit var tvAccountStatus: TextView
     private lateinit var btnAccountAction: Button
     private lateinit var btnSyncNow: Button
@@ -42,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private val visibleNotes = mutableListOf<Note>()
     private val categories = mutableListOf<String>()
     private var selectedCategory: String? = null
+    private var searchQuery: String = ""
     private var isSingleColumn = false
 
     private val updateReceiver = object : BroadcastReceiver() {
@@ -74,9 +82,13 @@ class MainActivity : AppCompatActivity() {
         val drawerHeader = findViewById<LinearLayout>(R.id.drawerHeader)
         val drawerPanel = findViewById<LinearLayout>(R.id.drawerPanel)
         val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
+        val btnSearch = findViewById<ImageButton>(R.id.btnSearch)
         val btnToggleLayout = findViewById<ImageButton>(R.id.btnToggleLayout)
+        val btnClearSearch = findViewById<ImageButton>(R.id.btnClearSearch)
         val btnNewCategory = findViewById<Button>(R.id.btnNewCategory)
         val fabAdd = findViewById<FloatingActionButton>(R.id.fabAdd)
+        searchBarWrapper = findViewById(R.id.searchBarWrapper)
+        etSearch = findViewById(R.id.etSearch)
         tvActiveCategoryBar = findViewById(R.id.tvActiveCategoryBar)
         tvAccountStatus = findViewById(R.id.tvAccountStatus)
         btnAccountAction = findViewById(R.id.btnAccountAction)
@@ -157,6 +169,41 @@ class MainActivity : AppCompatActivity() {
             updateAccountUi()
             drawerLayout.openDrawer(GravityCompat.START)
         }
+
+        // زر العدسة: فتح أو إغلاق شريط البحث الفوري
+        btnSearch.setOnClickListener {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            if (searchBarWrapper.visibility == View.GONE) {
+                searchBarWrapper.visibility = View.VISIBLE
+                etSearch.requestFocus()
+                imm.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
+            } else {
+                etSearch.setText("")
+                searchQuery = ""
+                searchBarWrapper.visibility = View.GONE
+                imm.hideSoftInputFromWindow(etSearch.windowToken, 0)
+                applyFilterAndRefresh()
+            }
+        }
+
+        btnClearSearch.setOnClickListener {
+            if (etSearch.text.isNotEmpty()) {
+                etSearch.setText("")
+            } else {
+                searchBarWrapper.visibility = View.GONE
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(etSearch.windowToken, 0)
+            }
+        }
+
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString()?.trim() ?: ""
+                applyFilterAndRefresh()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         btnToggleLayout.setOnClickListener {
             isSingleColumn = !isSingleColumn
@@ -258,28 +305,44 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAuthDialog() {
+        val density = resources.displayMetrics.density
+        val pad = (20 * density).toInt()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
+            setPadding(pad, (12 * density).toInt(), pad, 0)
         }
-        val etEmail = EditText(this).apply {
+
+        val tilEmail = TextInputLayout(this).apply {
             hint = "Email (e.g. name@gmail.com)"
+        }
+        val etEmail = TextInputEditText(tilEmail.context).apply {
             inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            singleLine = true
         }
-        val etPassword = EditText(this).apply {
+        tilEmail.addView(etEmail)
+
+        // حقل الباسورد مع أيقونة العين لإظهار/إخفاء كلمة المرور ومراجعتها
+        val tilPassword = TextInputLayout(this).apply {
             hint = "Password (min 6 characters)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+            setPadding(0, (10 * density).toInt(), 0, 0)
         }
-        container.addView(etEmail)
-        container.addView(etPassword)
+        val etPassword = TextInputEditText(tilPassword.context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            singleLine = true
+        }
+        tilPassword.addView(etPassword)
+
+        container.addView(tilEmail)
+        container.addView(tilPassword)
 
         AlertDialog.Builder(this)
             .setTitle("Email Cloud Sync")
             .setMessage("Sign in with your Gmail or create a new account to sync and restore notes anytime.")
             .setView(container)
             .setPositiveButton("Sign In") { _, _ ->
-                val email = etEmail.text.toString().trim()
-                val pass = etPassword.text.toString()
+                val email = etEmail.text?.toString()?.trim() ?: ""
+                val pass = etPassword.text?.toString() ?: ""
                 if (email.isEmpty() || pass.length < 6) {
                     Toast.makeText(this, "Enter valid email & password (6+ chars)", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
@@ -298,8 +361,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNeutralButton("Create Account") { _, _ ->
-                val email = etEmail.text.toString().trim()
-                val pass = etPassword.text.toString()
+                val email = etEmail.text?.toString()?.trim() ?: ""
+                val pass = etPassword.text?.toString() ?: ""
                 if (email.isEmpty() || pass.length < 6) {
                     Toast.makeText(this, "Enter valid email & password (6+ chars)", Toast.LENGTH_LONG).show()
                     return@setNeutralButton
@@ -318,7 +381,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Forgot?") { _, _ ->
-                val email = etEmail.text.toString().trim()
+                val email = etEmail.text?.toString()?.trim() ?: ""
                 if (email.isEmpty()) {
                     Toast.makeText(this, "Enter your email first", Toast.LENGTH_SHORT).show()
                 } else {
@@ -346,14 +409,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyFilterAndRefresh() {
         visibleNotes.clear()
+        val byCategory = if (selectedCategory == null) {
+            allNotes
+        } else {
+            allNotes.filter { it.category == selectedCategory }
+        }
+
+        if (searchQuery.isBlank()) {
+            visibleNotes.addAll(byCategory)
+        } else {
+            visibleNotes.addAll(
+                byCategory.filter {
+                    it.title.contains(searchQuery, ignoreCase = true) ||
+                        it.content.contains(searchQuery, ignoreCase = true)
+                }
+            )
+        }
+
         if (selectedCategory == null) {
-            visibleNotes.addAll(allNotes)
             tvActiveCategoryBar.visibility = View.GONE
         } else {
-            visibleNotes.addAll(allNotes.filter { it.category == selectedCategory })
             tvActiveCategoryBar.text = "Category: $selectedCategory"
             tvActiveCategoryBar.visibility = View.VISIBLE
         }
+
         adapter.notifyDataSetChanged()
         categoryAdapter.submit(categories, allNotes, selectedCategory)
     }
