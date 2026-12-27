@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/editorRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -35,6 +36,7 @@
                 android:hint="اكتب عنوان النوت..."
                 android:imeOptions="actionNext"
                 android:singleLine="true"
+                android:textDirection="anyRtl"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -48,7 +50,75 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- اختيار فئة النوت من داخل المحرر -->
+    <!-- نافذة البحث العلوية داخل النوت (تظهر عند الفتح من البحث) -->
+    <LinearLayout
+        android:id="@+id/noteSearchBar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
+        android:elevation="3dp"
+        android:gravity="center_vertical"
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/etNoteSearch"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="Search..."
+            android:singleLine="true"
+            android:textColor="#212121"
+            android:textDirection="anyRtl"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/tvMatchCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="8dp"
+            android:text="0/0"
+            android:textColor="#212121"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="20dp"
+            android:background="#E0E0E0" />
+
+        <ImageButton
+            android:id="@+id/btnPrevMatch"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Previous"
+            android:src="@drawable/ic_arrow_up" />
+
+        <ImageButton
+            android:id="@+id/btnNextMatch"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Next"
+            android:src="@drawable/ic_arrow_down" />
+
+        <ImageButton
+            android:id="@+id/btnCloseNoteSearch"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="4dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close search"
+            android:src="@drawable/ic_note_close"
+            app:tint="#757575" />
+    </LinearLayout>
+
     <TextView
         android:id="@+id/tvEditorCategory"
         android:layout_width="match_parent"
@@ -60,14 +130,22 @@
         android:textSize="13sp"
         android:textStyle="bold" />
 
-    <EditText
-        android:id="@+id/etEditorBody"
+    <ScrollView
+        android:id="@+id/editorScrollView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@android:color/transparent"
-        android:gravity="top|start"
-        android:hint="اكتب ملاحظتك هنا..."
-        android:padding="16dp"
-        android:textSize="16sp" />
+        android:fillViewport="true">
+
+        <EditText
+            android:id="@+id/etEditorBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:gravity="top|start"
+            android:hint="اكتب ملاحظتك هنا..."
+            android:padding="16dp"
+            android:textDirection="anyRtl"
+            android:textSize="16sp" />
+    </ScrollView>
 </LinearLayout>
