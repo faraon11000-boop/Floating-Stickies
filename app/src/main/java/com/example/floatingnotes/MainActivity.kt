@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +31,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var recyclerNotes: RecyclerView
     private lateinit var rvCategories: RecyclerView
     private lateinit var tvActiveCategoryBar: TextView
+    private lateinit var tvAccountStatus: TextView
+    private lateinit var btnAccountAction: Button
+    private lateinit var btnSyncNow: Button
     private lateinit var gridLayoutManager: GridLayoutManager
     private lateinit var adapter: NotesAdapter
     private lateinit var categoryAdapter: CategoriesAdapter
@@ -37,7 +41,7 @@ class MainActivity : AppCompatActivity() {
     private val allNotes = mutableListOf<Note>()
     private val visibleNotes = mutableListOf<Note>()
     private val categories = mutableListOf<String>()
-    private var selectedCategory: String? = null // null = All Notes
+    private var selectedCategory: String? = null
     private var isSingleColumn = false
 
     private val updateReceiver = object : BroadcastReceiver() {
@@ -56,7 +60,6 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        // جعل أزرار الشاشة السفلية (رجوع، دائرة، مربع) باللون الرصاصي/الداكن
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightNavigationBars = true
         }
@@ -67,7 +70,6 @@ class MainActivity : AppCompatActivity() {
         isSingleColumn = prefs.getBoolean("is_single_column", false)
 
         drawerLayout = findViewById(R.id.drawerLayout)
-        val mainRoot = findViewById<View>(R.id.mainRoot)
         val headerWrapper = findViewById<LinearLayout>(R.id.headerWrapper)
         val drawerHeader = findViewById<LinearLayout>(R.id.drawerHeader)
         val drawerPanel = findViewById<LinearLayout>(R.id.drawerPanel)
@@ -76,6 +78,9 @@ class MainActivity : AppCompatActivity() {
         val btnNewCategory = findViewById<Button>(R.id.btnNewCategory)
         val fabAdd = findViewById<FloatingActionButton>(R.id.fabAdd)
         tvActiveCategoryBar = findViewById(R.id.tvActiveCategoryBar)
+        tvAccountStatus = findViewById(R.id.tvAccountStatus)
+        btnAccountAction = findViewById(R.id.btnAccountAction)
+        btnSyncNow = findViewById(R.id.btnSyncNow)
 
         recyclerNotes = findViewById(R.id.recyclerNotes)
         gridLayoutManager = GridLayoutManager(this, if (isSingleColumn) 1 else 2)
@@ -92,7 +97,12 @@ class MainActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
             headerWrapper.setPadding(0, insets.top, 0, 0)
-            drawerHeader.setPadding((16 * density).toInt(), insets.top + (12 * density).toInt(), (16 * density).toInt(), (14 * density).toInt())
+            drawerHeader.setPadding(
+                (16 * density).toInt(),
+                insets.top + (12 * density).toInt(),
+                (16 * density).toInt(),
+                (14 * density).toInt()
+            )
             drawerPanel.setPadding(0, 0, 0, insets.bottom)
 
             recyclerNotes.setPadding(
@@ -144,6 +154,7 @@ class MainActivity : AppCompatActivity() {
         rvCategories.adapter = categoryAdapter
 
         btnMenu.setOnClickListener {
+            updateAccountUi()
             drawerLayout.openDrawer(GravityCompat.START)
         }
 
@@ -158,12 +169,45 @@ class MainActivity : AppCompatActivity() {
             showCreateCategoryDialog()
         }
 
+        btnAccountAction.setOnClickListener {
+            if (CloudSyncManager.isSignedIn()) {
+                AlertDialog.Builder(this)
+                    .setTitle("Sign Out")
+                    .setMessage("Signed in as ${CloudSyncManager.currentEmail()}.\nSign out?")
+                    .setPositiveButton("Sign Out") { _, _ ->
+                        CloudSyncManager.signOut()
+                        updateAccountUi()
+                        Toast.makeText(this, "Signed out", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                showAuthDialog()
+            }
+        }
+
+        btnSyncNow.setOnClickListener {
+            Toast.makeText(this, "Syncing...", Toast.LENGTH_SHORT).show()
+            CloudSyncManager.mergeLocalAndCloud(this) { ok, err ->
+                runOnUiThread {
+                    if (ok) {
+                        reloadData()
+                        Toast.makeText(this, "Synced successfully", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, err ?: "Sync failed", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
         fabAdd.setOnClickListener {
             val nextColor = allNotes.firstOrNull()?.color?.nextColor() ?: NoteColor.YELLOW
             val targetCategory = selectedCategory ?: CategoryRepository.DEFAULT_CATEGORY
             val newNote = Note(color = nextColor, category = targetCategory)
             launchFloatingNote(newNote)
         }
+
+        updateAccountUi()
     }
 
     override fun onResume() {
@@ -186,11 +230,110 @@ class MainActivity : AppCompatActivity() {
             }
         }
         reloadData()
+        updateAccountUi()
+
+        if (CloudSyncManager.isSignedIn()) {
+            CloudSyncManager.pullFromCloud(this) { ok ->
+                if (ok) runOnUiThread { reloadData() }
+            }
+        }
     }
 
     override fun onPause() {
         super.onPause()
         unregisterReceiver(updateReceiver)
+    }
+
+    private fun updateAccountUi() {
+        val email = CloudSyncManager.currentEmail()
+        if (email != null) {
+            tvAccountStatus.text = "Synced: $email"
+            btnAccountAction.text = "Sign Out"
+            btnSyncNow.visibility = View.VISIBLE
+        } else {
+            tvAccountStatus.text = "Not signed in"
+            btnAccountAction.text = "Sign In / Sync"
+            btnSyncNow.visibility = View.GONE
+        }
+    }
+
+    private fun showAuthDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val etEmail = EditText(this).apply {
+            hint = "Email (e.g. name@gmail.com)"
+            inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val etPassword = EditText(this).apply {
+            hint = "Password (min 6 characters)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        container.addView(etEmail)
+        container.addView(etPassword)
+
+        AlertDialog.Builder(this)
+            .setTitle("Email Cloud Sync")
+            .setMessage("Sign in with your Gmail or create a new account to sync and restore notes anytime.")
+            .setView(container)
+            .setPositiveButton("Sign In") { _, _ ->
+                val email = etEmail.text.toString().trim()
+                val pass = etPassword.text.toString()
+                if (email.isEmpty() || pass.length < 6) {
+                    Toast.makeText(this, "Enter valid email & password (6+ chars)", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                Toast.makeText(this, "Signing in...", Toast.LENGTH_SHORT).show()
+                CloudSyncManager.signIn(this, email, pass) { ok, err ->
+                    runOnUiThread {
+                        if (ok) {
+                            updateAccountUi()
+                            reloadData()
+                            Toast.makeText(this, "Signed in & synced!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this, err ?: "Sign in failed", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNeutralButton("Create Account") { _, _ ->
+                val email = etEmail.text.toString().trim()
+                val pass = etPassword.text.toString()
+                if (email.isEmpty() || pass.length < 6) {
+                    Toast.makeText(this, "Enter valid email & password (6+ chars)", Toast.LENGTH_LONG).show()
+                    return@setNeutralButton
+                }
+                Toast.makeText(this, "Creating account...", Toast.LENGTH_SHORT).show()
+                CloudSyncManager.signUp(this, email, pass) { ok, err ->
+                    runOnUiThread {
+                        if (ok) {
+                            updateAccountUi()
+                            reloadData()
+                            Toast.makeText(this, "Account created & synced!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this, err ?: "Failed to create account", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Forgot?") { _, _ ->
+                val email = etEmail.text.toString().trim()
+                if (email.isEmpty()) {
+                    Toast.makeText(this, "Enter your email first", Toast.LENGTH_SHORT).show()
+                } else {
+                    CloudSyncManager.resetPassword(email) { ok, err ->
+                        runOnUiThread {
+                            Toast.makeText(
+                                this,
+                                if (ok) "Reset link sent to $email" else (err ?: "Error"),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun reloadData() {
