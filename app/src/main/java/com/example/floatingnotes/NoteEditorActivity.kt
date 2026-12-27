@@ -13,11 +13,15 @@ import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.view.View
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class NoteEditorActivity : AppCompatActivity() {
 
@@ -37,6 +41,24 @@ class NoteEditorActivity : AppCompatActivity() {
     private var currentMatchIndex = -1
     private var activeSearchQuery = ""
     private var isUpdatingText = false
+
+    private val createJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = BackupManager.writeTextToUri(this, uri, BackupManager.exportSingleNoteToJson(note))
+            Toast.makeText(this, if (ok) "Exported successfully" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val createTxtLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val ok = BackupManager.writeTextToUri(this, uri, BackupManager.exportSingleNoteToText(note))
+            Toast.makeText(this, if (ok) "Exported successfully" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,6 +130,33 @@ class NoteEditorActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnBack).apply {
             setColorFilter(textColor)
             setOnClickListener { finish() }
+        }
+
+        findViewById<ImageButton>(R.id.btnExportNote).apply {
+            setColorFilter(textColor)
+            setOnClickListener {
+                note.title = etTitle.text.toString()
+                note.content = etBody.text.toString()
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                val baseName = note.title.ifBlank { "Note_$stamp" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                AlertDialog.Builder(this@NoteEditorActivity)
+                    .setTitle("Export / Share Note")
+                    .setItems(arrayOf("Export as Backup (.json)", "Export as Text (.txt)", "Share Text")) { _, which ->
+                        when (which) {
+                            0 -> createJsonLauncher.launch("$baseName.json")
+                            1 -> createTxtLauncher.launch("$baseName.txt")
+                            2 -> {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, note.title)
+                                    putExtra(Intent.EXTRA_TEXT, BackupManager.exportSingleNoteToText(note))
+                                }
+                                startActivity(Intent.createChooser(sendIntent, "Share Note"))
+                            }
+                        }
+                    }
+                    .show()
+            }
         }
 
         findViewById<ImageButton>(R.id.btnFloatFromEditor).apply {
@@ -245,7 +294,6 @@ class NoteEditorActivity : AppCompatActivity() {
 
         tvMatchCount.text = "${currentMatchIndex + 1}/${matches.size}"
 
-        // لون غامق على الخلفيات ذات النص الأبيض (الأزرق والوردي والأخضر)، ولون دافئ بارز على الأصفر
         val normalBg = if (note.color.isLightText) 0x88000000.toInt() else 0xFFFFB300.toInt()
         val activeBg = if (note.color.isLightText) 0xDD000000.toInt() else 0xFFFB8C00.toInt()
 
