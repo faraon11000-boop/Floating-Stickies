@@ -8,7 +8,10 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
+import android.text.Spannable
+import android.text.SpannableString
 import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -132,8 +135,13 @@ class MainActivity : AppCompatActivity() {
         adapter = NotesAdapter(
             notes = visibleNotes,
             isSingleColumnProvider = { isSingleColumn },
+            searchQueryProvider = { searchQuery },
             onOpenFullScreen = { note ->
-                startActivity(Intent(this, NoteEditorActivity::class.java).putExtra("note_id", note.id))
+                startActivity(
+                    Intent(this, NoteEditorActivity::class.java)
+                        .putExtra("note_id", note.id)
+                        .putExtra("search_query", searchQuery)
+                )
             },
             onFloatNote = { note -> launchFloatingNote(note) },
             onDeleteNote = { note ->
@@ -513,6 +521,7 @@ class MainActivity : AppCompatActivity() {
 class NotesAdapter(
     private val notes: List<Note>,
     private val isSingleColumnProvider: () -> Boolean,
+    private val searchQueryProvider: () -> String,
     private val onOpenFullScreen: (Note) -> Unit,
     private val onFloatNote: (Note) -> Unit,
     private val onDeleteNote: (Note) -> Unit,
@@ -550,8 +559,11 @@ class NotesAdapter(
         holder.content.setTextColor(textColor)
         holder.category.setTextColor(textColor)
 
-        holder.title.text = note.title
-        holder.content.text = note.content
+        val q = searchQueryProvider().trim()
+        val hlColor = if (note.color.isLightText) 0x88000000.toInt() else 0xFFFFB300.toInt()
+
+        holder.title.text = highlightText(note.title, q, hlColor)
+        holder.content.text = highlightText(note.content, q, hlColor)
         holder.category.text = note.category
 
         holder.header.setOnClickListener { onFloatNote(note) }
@@ -559,6 +571,22 @@ class NotesAdapter(
         holder.content.setOnLongClickListener { onChangeCategory(note); true }
         holder.category.setOnClickListener { onChangeCategory(note) }
         holder.btnDelete.setOnClickListener { onDeleteNote(note) }
+    }
+
+    private fun highlightText(text: String, query: String, color: Int): CharSequence {
+        if (query.isEmpty() || text.isEmpty()) return text
+        val spannable = SpannableString(text)
+        var idx = text.indexOf(query, ignoreCase = true)
+        while (idx >= 0) {
+            spannable.setSpan(
+                BackgroundColorSpan(color),
+                idx,
+                idx + query.length,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            idx = text.indexOf(query, idx + query.length, ignoreCase = true)
+        }
+        return spannable
     }
 }
 
