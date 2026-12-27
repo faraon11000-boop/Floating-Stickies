@@ -41,6 +41,14 @@
                 android:textStyle="bold" />
 
             <ImageButton
+                android:id="@+id/btnExportNote"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="تصدير"
+                android:src="@drawable/ic_export" />
+
+            <ImageButton
                 android:id="@+id/btnFloatFromEditor"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -50,7 +58,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- نافذة البحث العلوية داخل النوت (تظهر عند الفتح من البحث) -->
     <LinearLayout
         android:id="@+id/noteSearchBar"
         android:layout_width="match_parent"
