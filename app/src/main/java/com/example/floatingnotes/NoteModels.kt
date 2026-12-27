@@ -65,11 +65,13 @@ object NoteRepository {
         note.updatedAt = System.currentTimeMillis()
         if (idx >= 0) list[idx] = note else list.add(0, note)
         persist(context, list)
+        CloudSyncManager.upsertNote(note)
     }
 
     fun delete(context: Context, id: String) {
         val list = getAll(context).filterNot { it.id == id }
         persist(context, list)
+        CloudSyncManager.deleteNote(id)
     }
 
     fun moveCategoryNotesToDefault(context: Context, oldCategory: String) {
@@ -78,10 +80,16 @@ object NoteRepository {
         list.forEach {
             if (it.category == oldCategory) {
                 it.category = "General"
+                it.updatedAt = System.currentTimeMillis()
+                CloudSyncManager.upsertNote(it)
                 changed = true
             }
         }
         if (changed) persist(context, list)
+    }
+
+    fun replaceAllLocal(context: Context, list: List<Note>) {
+        persist(context, list)
     }
 
     private fun persist(context: Context, list: List<Note>) {
@@ -131,6 +139,7 @@ object CategoryRepository {
         if (list.any { it.equals(trimmed, ignoreCase = true) }) return false
         list.add(trimmed)
         persist(context, list)
+        CloudSyncManager.pushCategories(list)
         return true
     }
 
@@ -138,7 +147,14 @@ object CategoryRepository {
         if (name == DEFAULT_CATEGORY) return
         val list = getAll(context).filterNot { it == name }
         persist(context, list)
+        CloudSyncManager.pushCategories(list)
         NoteRepository.moveCategoryNotesToDefault(context, name)
+    }
+
+    fun replaceAllLocal(context: Context, categories: List<String>) {
+        val clean = categories.map { it.trim() }.filter { it.isNotEmpty() }.distinct().toMutableList()
+        if (!clean.contains(DEFAULT_CATEGORY)) clean.add(0, DEFAULT_CATEGORY)
+        persist(context, clean)
     }
 
     private fun persist(context: Context, list: List<String>) {
