@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "848960868825",
+    "project_id": "floatingstickies",
+    "storage_bucket": "floatingstickies.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:848960868825:android:e10d1aee5654f249d009c8",
+        "android_client_info": {
+          "package_name": "com.example.floatingnotes"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCc900YJBqRAG4glaBhi15vFUz-NqXcCZY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
